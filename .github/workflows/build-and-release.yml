@@ -40,7 +40,7 @@ jobs:
     steps:
     - uses: actions/checkout@v6
 
-    - run: ./scripts/run-ui-tests.sh
+    - run: bash ./scripts/run-ui-tests.sh
 
   build-web-app:
     name: build-web-app
@@ -63,6 +63,10 @@ jobs:
       working-directory: WebApplication
 
     - name: upload web-app-dist to s3
+      # The upstream project publishes front-end archives to its own bucket.
+      # Forks do not have those credentials; they still publish the workflow
+      # artifact used by the subsequent build jobs below.
+      if: github.repository == 'orthanc-server/orthanc-explorer-2'
       working-directory: WebApplication
       run: zip -r ${{needs.pre-build.outputs.current_branch_tag}}.zip dist/ && aws s3 --region eu-west-1 cp ${{needs.pre-build.outputs.current_branch_tag}}.zip s3://public-files.orthanc.team/oe2-dist-files/ --cache-control max-age=1
       env:
