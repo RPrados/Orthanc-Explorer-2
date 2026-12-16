@@ -118,6 +118,9 @@ export default {
         return {
             filterStudyDate: '',
             filterStudyDateForDatePicker: '',
+            manualStudyDateFrom: '',
+            manualStudyDateTo: '',
+            manualStudyDateTarget: '',
             filterPatientBirthDate: '',
             filterPatientBirthDateForDatePicker: '',
             filterModalities: {},
@@ -144,6 +147,7 @@ export default {
             multiLabelsFilterLabelsConstraint: "All",
             showStudiesWithoutLabels: false,
             multiLabelsComponentKey: 0, // to force refresh the multi-labels filter component
+            paginationSelection: '50',
         };
     },
     computed: {
@@ -152,6 +156,9 @@ export default {
             allLabels: state => state.labels.allLabels,
             isConfigurationLoaded: state => state.configuration.loaded,
             studiesIds: state => state.studies.studiesIds,
+            isStudiesComplete: state => state.studies.isStudiesComplete,
+            currentPage: state => state.studies.currentPage,
+            pageSize: state => state.studies.pageSize,
             isSearching: state => state.studies.isSearching,
             statistics: state => state.studies.statistics,
             hasExtendedFind: state => state.configuration.hasExtendedFind,
@@ -180,6 +187,10 @@ export default {
         },
         isDisplayingMostRecentStudies() {
             return this.status == Status.DISPLAYING_MOST_RECENT_STUDIES;
+        },
+        isDisplayingStudyResults() {
+            return this.status == Status.DISPLAYING_MOST_RECENT_STUDIES ||
+                this.status == Status.DISPLAYING_FILTERED_STUDIES;
         },
         isLoadingMostRecentStudies() {
             return this.status == Status.LOADING_MOST_RECENT_STUDIES;
@@ -223,6 +234,15 @@ export default {
         },
         isStudyListEmpty() {
             return this.studiesIds.length == 0;
+        },
+        hasStudyPagination() {
+            return this.sourceType == SourceType.LOCAL_ORTHANC && this.hasExtendedFind;
+        },
+        isAllStudiesPagination() {
+            return this.paginationSelection === 'all';
+        },
+        canGoToNextStudyPage() {
+            return !this.isSearching && !this.isStudiesComplete && this.studiesIds.length > 0;
         },
         datePickerFormat() {
             return this.uiOptions.DateFormat;
@@ -401,6 +421,50 @@ export default {
             } else {
                 this.$store.dispatch('selection/selectAllStudies', { isSelected: false });
             }
+        },
+        dateToInputValue(date) {
+            const year = date.getFullYear();
+            const month = String(date.getMonth() + 1).padStart(2, '0');
+            const day = String(date.getDate()).padStart(2, '0');
+            return `${year}-${month}-${day}`;
+        },
+        async applyManualStudyDateRange(closePicker = true) {
+            if (!this.manualStudyDateFrom && !this.manualStudyDateTo) {
+                return;
+            }
+
+            let from = this.manualStudyDateFrom ? new Date(`${this.manualStudyDateFrom}T00:00:00`) : null;
+            let to = this.manualStudyDateTo ? new Date(`${this.manualStudyDateTo}T00:00:00`) : null;
+            if (!from) {
+                from = to;
+            }
+            if (!to) {
+                to = from;
+            }
+            if (from > to) {
+                [from, to] = [to, from];
+            }
+
+            this.filterStudyDateForDatePicker = [from, to];
+            await this.$nextTick();
+            if (closePicker) {
+                this.$refs['study-date-picker']?.closeMenu();
+            }
+            if (!this.isSearchAsYouTypeEnabled) {
+                await this.search();
+            }
+        },
+        async onStudyDateCalendarClick(date) {
+            if (!this.manualStudyDateTarget || !(date instanceof Date)) {
+                return;
+            }
+
+            if (this.manualStudyDateTarget === 'from') {
+                this.manualStudyDateFrom = this.dateToInputValue(date);
+            } else {
+                this.manualStudyDateTo = this.dateToInputValue(date);
+            }
+            await this.applyManualStudyDateRange(false);
         },
         translateDatePicker(languageKey) {
             for (let i in document._datePickerPresetRanges) {
@@ -881,7 +945,22 @@ export default {
                 await this.$store.dispatch('studies/extendFilteredStudies');
             }
         },
-        async reloadStudyList() {
+        async setStudyPagination() {
+            const pageSize = this.paginationSelection === 'all' ? 100 : Number.parseInt(this.paginationSelection, 10);
+            await this.$store.dispatch('studies/updatePagination', { pageSize: pageSize, currentPage: 0 });
+            await this.reloadStudyList(false);
+        },
+        async goToStudyPage(page) {
+            if (page < 0 || (page > this.currentPage && !this.canGoToNextStudyPage)) {
+                return;
+            }
+            await this.$store.dispatch('studies/updatePagination', { currentPage: page });
+            await this.reloadStudyList(false);
+        },
+        async reloadStudyList(resetPagination = true) {
+            if (resetPagination && this.hasStudyPagination) {
+                await this.$store.dispatch('studies/updatePagination', { currentPage: 0 });
+            }
             if (this.sourceType == SourceType.LOCAL_ORTHANC && this.hasExtendedFind) {
                 if (this.uiOptions.StudyListContentIfNoSearch == "empty") {
                     this.status = Status.UNDEFINED;
@@ -889,14 +968,14 @@ export default {
                         await this.$store.dispatch('studies/clearStudies');
                     } else {
                         await this.$store.dispatch('studies/clearStudies');
-                        await this.$store.dispatch('studies/reloadFilteredStudies');
+                        await this.$store.dispatch('studies/reloadFilteredStudies', { keepPage: true });
                     }
                 } else {
                     if (this['studies/isMostRecentOrdering']) {
                         this.status = Status.LOADING_MOST_RECENT_STUDIES;
                     }
                     await this.$store.dispatch('studies/clearStudies');
-                    await this.$store.dispatch('studies/reloadFilteredStudies');
+                    await this.$store.dispatch('studies/reloadFilteredStudies', { keepPage: true });
                     if (this['studies/isMostRecentOrdering']) {
                         this.status = Status.DISPLAYING_MOST_RECENT_STUDIES;
                     } else {
@@ -1058,12 +1137,24 @@ export default {
                     </th>
                     <th v-for="columnTag in uiOptions.StudyListColumns" :key="columnTag">
                         <div v-if="columnTag == 'StudyDate'">
-                            <Datepicker v-if="columnTag == 'StudyDate'" v-model="filterStudyDateForDatePicker"
+                            <Datepicker v-if="columnTag == 'StudyDate'" ref="study-date-picker" v-model="filterStudyDateForDatePicker"
                                 :enable-time-picker="false" range :preset-dates="datePickerPresetRanges"
                                 :format="datePickerFormat" :preview-format="datePickerFormat" text-input
-                                arrow-navigation hide-input-icon :highlight="{ weekdays: [6, 0] }" :dark="isDarkMode">
+                                arrow-navigation hide-input-icon :highlight="{ weekdays: [6, 0] }" :dark="isDarkMode"
+                                @date-update="onStudyDateCalendarClick">
                                 <template #yearly="{ label, range, presetDate }">
                                     <span @click="presetDate(range)">{{ label }}</span>
+                                </template>
+                                <template #action-extra>
+                                    <div class="study-date-picker-range" @mousedown.stop>
+                                        <label>Desde</label>
+                                        <input v-model="manualStudyDateFrom" type="date"
+                                            :max="manualStudyDateTo || undefined" @focus="manualStudyDateTarget = 'from'">
+                                        <label>Hasta</label>
+                                        <input v-model="manualStudyDateTo" type="date"
+                                            :min="manualStudyDateFrom || undefined" @focus="manualStudyDateTarget = 'to'">
+                                        <button type="button" @click.stop="applyManualStudyDateRange()">Aplicar</button>
+                                    </div>
                                 </template>
                             </Datepicker>
                         </div>
@@ -1164,10 +1255,26 @@ export default {
                                             aria-hidden="true"></span>{{
                                                 $t('loading_most_recent_studies') }}
                                     </div>
-                                    <div v-else-if="!isSearching && isDisplayingMostRecentStudies"
+                                    <div v-else-if="!isSearching && isDisplayingStudyResults"
                                         class="alert alert-secondary study-list-alert" role="alert">
-                                        <i class="bi bi-exclamation-triangle-fill alert-icon"></i>{{
-                                            $t('displaying_most_recent_studies') }}
+                                        <i class="bi bi-exclamation-triangle-fill alert-icon"></i>
+                                        <span v-if="isDisplayingMostRecentStudies">{{ $t('displaying_most_recent_studies') }}</span>
+                                        <span v-else>Resultados filtrados</span>
+                                        <div v-if="hasStudyPagination" class="study-pagination-controls">
+                                            <label for="study-page-size">Mostrar</label>
+                                            <select id="study-page-size" v-model="paginationSelection" @change="setStudyPagination">
+                                                <option value="50">50</option>
+                                                <option value="75">75</option>
+                                                <option value="100">100</option>
+                                                <option value="all">Todos (paginado)</option>
+                                            </select>
+                                            <button type="button" :disabled="isSearching || currentPage === 0"
+                                                @click="goToStudyPage(currentPage - 1)">‹</button>
+                                            <span>Página {{ currentPage + 1 }}</span>
+                                            <button type="button" :disabled="!canGoToNextStudyPage"
+                                                @click="goToStudyPage(currentPage + 1)">›</button>
+                                            <small v-if="isAllStudiesPagination">Todos se consultan en páginas de 100; una BBDD grande puede tardar.</small>
+                                        </div>
                                     </div>
                                     <div v-else-if="!isSearching && notShowingAllResults"
                                         class="alert alert-danger study-list-alert" role="alert">
@@ -1210,7 +1317,7 @@ export default {
                 </tr>
             </thead>
             <StudyItem v-for="studyId in studiesIds" :key="studyId" :id="studyId" :studyId="studyId"
-                v-observe-visibility="{ callback: visibilityChanged, once: true }" @deletedStudy="onDeletedStudy">
+                @deletedStudy="onDeletedStudy">
             </StudyItem>
         </table>
         <Toasts />
@@ -1240,6 +1347,44 @@ input.form-control.study-list-filter {
 
 .search-button {
     padding-left: 0px !important;
+}
+
+.study-pagination-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+    margin-top: 6px;
+    font-size: 0.8rem;
+}
+
+.study-pagination-controls select,
+.study-pagination-controls button {
+    border: 1px solid var(--bs-border-color);
+    border-radius: 3px;
+    background: var(--bs-body-bg);
+    color: var(--bs-body-color);
+}
+
+.study-pagination-controls button:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+}
+
+.study-pagination-controls small {
+    flex-basis: 100%;
+}
+
+.study-date-picker-range {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.8rem;
+}
+
+.study-date-picker-range input[type="date"] {
+    max-width: 120px;
 }
 
 .is-not-searching {

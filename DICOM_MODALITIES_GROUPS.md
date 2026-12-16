@@ -31,10 +31,11 @@ Duplicate modality keys are displayed only in the first configured group. Unknow
 
 Build environment:
 
-- Orthanc Server tested locally: `1.12.0.11` on Windows x64.
-- Installed Orthanc Explorer 2 reported by its configuration API: `1.12.1`.
-- Custom build configuration: `PLUGIN_VERSION=1.12.1`, static Release x64, local front-end assets.
-- SHA-256: `CF18177F0118EDCF9C6499ECB83C3DE9EFDB87D89CD47D67C030F0F2C989A388`.
+- Orthanc Server tested locally: `1.13.0` on Windows x64.
+- Custom build configuration: OE2 `mainline` source, static Release x64, local front-end assets.
+- SHA-256: `4E5CFD34F2BF464179B345E577DEFBBC3C6AED41A9673C392A891A2FA7406013`.
+
+For the full set of label grouping, pagination and date-range enhancements, see [CUSTOM_ENHANCEMENTS.md](CUSTOM_ENHANCEMENTS.md).
 
 The source tree was taken from the upstream `orthanc-server/orthanc-explorer-2` master snapshot and modified locally on 2026-09-30. It should be rebased onto the precise upstream branch or release requested by Orthanc maintainers before being considered for merge.
 

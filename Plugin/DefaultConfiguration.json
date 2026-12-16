@@ -55,7 +55,7 @@
             // "DicomModalitiesUnclassifiedGroup": {
             //     "Name": "Other remote modalities",
             //     "Collapsed": true,
-            //     "Icon": "fa-folder-open"
+            //     "Icon": "fa-folder"
             // },
             // Optional display aliases. The tooltip always retains the technical
             // name, AET, address and C-ECHO status/error for troubleshooting.
@@ -86,6 +86,20 @@
                                                         // This configuration may be overriden when you use Keycloak and an auth-service that implements roles/permissions API.
             "EnableLabelsCount": true,                  // Enables display of study count next to the each label (this might slow down the UI)
             "EnableMultiLabelsSearch": false,           // Enables an additional Labels filter in the study list
+            // Optional hierarchical display of labels in the side menu. Labels are not modified:
+            // the hierarchy is inferred dynamically from the separator. Group counts are unique studies
+            // associated with any label in the group, and are loaded on demand.
+            // "LabelsGrouping": {
+            //     "Enabled": true,
+            //     "Separator": "-",
+            //     "MaxLevels": 3,
+            //     "DefaultCollapsed": true,
+            //     "Nodes": {
+            //         "COG": { "Name": "COG", "Order": 10, "Collapsed": false, "Icon": "fa-folder" },
+            //         "COG-example": { "Name": "Example subgroup", "Order": 20 }
+            //     },
+            //     "UnclassifiedGroup": { "Name": "Other labels", "Collapsed": true, "Icon": "fa-tags" }
+            // },
 
             "EnableShares": false,                      // Enables sharing studies.  See "Tokens" section below.
             "ShareDuration": 15,                         // The share duration (in days)

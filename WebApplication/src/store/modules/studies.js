@@ -26,6 +26,8 @@ const state = () => ({
     isSearching: false,
     sourceType: SourceType.LOCAL_ORTHANC,
     remoteSource: null,
+    pageSize: 50,
+    currentPage: 0,
 })
 
 function insert_wildcards(initialValue) {
@@ -56,12 +58,17 @@ async function get_studies_shared(context, append) {
             if (state.orderByFilters.length == 0) {
                 orderBy.push({ 'Type': 'Metadata', 'Key': 'LastUpdate', 'Direction': 'DESC' })
             }
-            let since = (append ? state.studiesIds.length : null);
+            let since = null;
+            let pageSize = null;
+            if (store.state.configuration.hasExtendedFind) {
+                pageSize = state.pageSize;
+                since = append ? state.studiesIds.length : state.currentPage * state.pageSize;
+            }
 
             if (!store.state.configuration.hasExtendedFind) {
                 orderBy = null;
             }
-            let response = (await api.findStudies(getters.filterQuery, state.labelFilters, state.labelsContraint, orderBy, since));
+            let response = (await api.findStudies(getters.filterQuery, state.labelFilters, state.labelsContraint, orderBy, since, pageSize));
             studies = response['studies'];
             isComplete = response['is-complete'];
         } else if (state.sourceType == SourceType.REMOTE_DICOM || state.sourceType == SourceType.REMOTE_DICOM_WEB) {
@@ -222,6 +229,14 @@ const mutations = {
         state.sourceType = sourceType;
         state.remoteSource = remoteSource;
     },
+    setPagination(state, { pageSize, currentPage }) {
+        if (Number.isInteger(pageSize) && pageSize > 0) {
+            state.pageSize = pageSize;
+        }
+        if (Number.isInteger(currentPage) && currentPage >= 0) {
+            state.currentPage = currentPage;
+        }
+    },
     deleteStudy(state, { studyId }) {
         const pos = state.studiesIds.indexOf(studyId);
         if (pos >= 0) {
@@ -302,8 +317,14 @@ const actions = {
             get_studies_shared({ commit, getters, state }, true);
         }
     },
-    async reloadFilteredStudies({ commit, getters, state }) {
+    async reloadFilteredStudies({ commit, getters, state }, { keepPage = false } = {}) {
+        if (!keepPage) {
+            commit('setPagination', { currentPage: 0 });
+        }
         get_studies_shared({ commit, getters, state }, false);
+    },
+    async updatePagination({ commit }, payload) {
+        commit('setPagination', payload);
     },
     async cancelSearch() {
         await api.cancelFindStudies();

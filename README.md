@@ -1,5 +1,7 @@
 # Orthanc Explorer 2
 
+> This fork contains experimental local enhancements. See [the enhancement guide and changelog](CUSTOM_ENHANCEMENTS.md).
+
 This [Orthanc](https://www.orthanc-server.com) plugin implements a new 
 user interface for Orthanc to replace the Orthanc Explorer.
 

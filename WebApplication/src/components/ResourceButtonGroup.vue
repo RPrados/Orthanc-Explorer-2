@@ -143,6 +143,9 @@ export default {
             const jobId = await api.sendToDicomModality(this.resourcesOrthancId, modality);
             this.$store.dispatch('jobs/addJob', { jobId: jobId, name: 'Send to DICOM (' + modality + ')' });
         },
+        async loadDicomModalitiesForSendTo() {
+            await this.$store.dispatch('configuration/loadDicomModalities');
+        },
         async retrieve() {
             if (this.studiesSourceType == SourceType.REMOTE_DICOM) {
 
@@ -322,6 +325,7 @@ export default {
             installedPlugins: state => state.configuration.installedPlugins,
             targetDicomWebServers: state => state.configuration.targetDicomWebServers,
             targetDicomModalities: state => state.configuration.targetDicomModalities,
+            dicomModalitiesLoaded: state => state.configuration.dicomModalitiesLoaded,
             hasBulkSelection: state => state.selection.hasBulkSelection,
             hasStudyOnlyBulkSelection: state => state.selection.hasStudyOnlyBulkSelection,
             orthancPeers: state => state.configuration.orthancPeers,
@@ -426,7 +430,8 @@ export default {
             return this.studiesSourceType == SourceType.LOCAL_ORTHANC && this.targetDicomWebServers.length > 0;
         },
         hasSendToDicomModalities() {
-            return this.studiesSourceType == SourceType.LOCAL_ORTHANC && Object.keys(this.targetDicomModalities).length > 0;
+            return this.studiesSourceType == SourceType.LOCAL_ORTHANC &&
+                (!this.dicomModalitiesLoaded || Object.keys(this.targetDicomModalities).length > 0);
         },
         hasOsimisViewer() {
             return this.studiesSourceType == SourceType.LOCAL_ORTHANC && this.isPluginEnabled("osimis-web-viewer");
@@ -1128,7 +1133,7 @@ export default {
             <div class="dropdown">
                 <button v-if="hasSendTo" class="dropdown btn btn-sm btn-secondary m-1 dropdown-toggle" type="button"
                     id="sendToDropdownMenuId" data-bs-toggle="dropdown" aria-expanded="false"
-                    :disabled="!isSendToEnabled" :class="buttonClasses">
+                    :disabled="!isSendToEnabled" :class="buttonClasses" @click="loadDicomModalitiesForSendTo">
                     <span data-bs-toggle="tooltip" :title="$t('send_to.button_title')">
                         <i class="bi bi-send"></i>
                     </span>
@@ -1173,6 +1178,7 @@ export default {
                             <i class="bi bi-caret-down"></i>
                         </a>
                         <ul class="dropdown-menu">
+                            <li v-if="!dicomModalitiesLoaded"><span class="dropdown-item disabled">Loading...</span></li>
                             <li v-for="modality in Object.keys(targetDicomModalities)" :key="modality">
                                 <a class="dropdown-item" @click="sendToDicomModality(modality)">{{ modality }}</a>
                             </li>

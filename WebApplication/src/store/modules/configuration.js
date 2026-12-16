@@ -9,6 +9,7 @@ const state = () => ({
     queryableDicomWebServers: [],
     queryableDicomModalities: {},
     targetDicomModalities: {},
+    dicomModalitiesLoaded: false,
     maxStudiesDisplayed: 100,
     orthancApiUrl: "../../",
     uiOptions: {},
@@ -67,6 +68,7 @@ const mutations = {
     setDicomModalities(state, { dicomModalities }) {  // TODO: split in two
         state.queryableDicomModalities = dicomModalities;
         state.targetDicomModalities = dicomModalities;
+        state.dicomModalitiesLoaded = true;
     },
     setSystem(state, { system }) {
         state.system = system;
@@ -104,15 +106,6 @@ const actions = {
             }
         }
 
-        if (state.uiOptions.EnableSendTo || state.uiOptions.EnableDicomModalities) {
-            try {
-                const dicomModalities = await api.loadDicomModalities();
-                commit('setDicomModalities', { dicomModalities: dicomModalities });
-            } catch (err) {
-                console.warn("can not get DICOM modalities - not authorized ?")
-            }
-        }
-
         const system = await api.loadSystem();
         if (!('PatientLevelEnabled' in system)) {  // this option has been introduced in 1.12.11
             system['PatientLevelEnabled'] = true;
@@ -120,6 +113,18 @@ const actions = {
         commit('setSystem', { system: system });
 
         commit('setLoaded');
+    },
+    async loadDicomModalities({ commit, state }, { force = false } = {}) {
+        if (state.dicomModalitiesLoaded && !force) {
+            return;
+        }
+
+        try {
+            const dicomModalities = await api.loadDicomModalities();
+            commit('setDicomModalities', { dicomModalities: dicomModalities });
+        } catch (err) {
+            console.warn("can not get DICOM modalities - not authorized ?")
+        }
     },
     async loadOe2Configuration({ commit }) {
         const oe2Config = await api.loadOe2Configuration();

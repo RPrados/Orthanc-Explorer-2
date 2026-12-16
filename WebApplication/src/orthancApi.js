@@ -101,13 +101,16 @@ export default {
             window.axiosFindStudiesAbortController = null;
         }
     },
-    async findStudies(filterQuery, labels, labelsConstraint, orderBy, since) {
+    async findStudies(filterQuery, labels, labelsConstraint, orderBy, since, pageSize = null) {
         await this.cancelFindStudies();
         window.axiosFindStudiesAbortController = new AbortController();
 
         let limit = store.state.configuration.uiOptions.MaxStudiesDisplayed;
         if (store.state.configuration.hasExtendedFind) {
             limit = store.state.configuration.uiOptions.PageLoadSize;
+        }
+        if (Number.isInteger(pageSize) && pageSize > 0) {
+            limit = pageSize;
         }
 
         let payload = {
@@ -664,20 +667,23 @@ export default {
 
         return response.data;
     },
-    async getLabelStudyCount(label) {
+    async getLabelsStudyCount(labels, labelsConstraint = "Any") {
         let query = {
             "Level": "Study",
             "Query": {}
         };
-        if (label) {
-            query["Labels"] = [label];
-            query["LabelsConstraint"] = "All"
+        if (labels && labels.length > 0) {
+            query["Labels"] = labels;
+            query["LabelsConstraint"] = labelsConstraint;
         } else {
             query["Labels"] = [];
             query["LabelsConstraint"] = "None"
         }
         const response = (await axios.post(orthancApiUrl + "tools/count-resources", query));
         return response.data["Count"];
+    },
+    async getLabelStudyCount(label) {
+        return this.getLabelsStudyCount(label ? [label] : []);
     },
     async downloadFileWithAuthHeaders(url) {
         fetch(url, {  // we must use fetch because axios does not provide a stream response
